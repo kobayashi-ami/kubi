@@ -79,6 +79,26 @@ sudo powermetrics --samplers cpu_power,gpu_power -i 1000
 ```
 を回しつつ負荷をかけ、`... Cluster HW active residency`（CPU 代理＝最大クラスタ）と `GPU HW active residency` の実値を見て閾値を合わせる。
 
+---
+
+## スマホから状態を見る（monitor）
+
+首振りとは別に、Mac の**ローカル情報を同じ Wi-Fi のスマホから**のぞくための軽量 Web ダッシュボード（`monitor.py`）。CPU（全体・コア別）／メモリ／ディスク／ネットワーク流量／ロードアベレージ／CPU 上位プロセス／稼働時間を、スマホのブラウザで 2 秒ごとに自動更新して表示する。sudo も powermetrics も不要で、首振りデーモンと同時に動かせる。
+
+```bash
+./kubi.sh setup      # まだなら（venv + pyserial + psutil）
+./kubi.sh monitor    # ダッシュボードのサーバを起動
+```
+
+起動すると、スマホから開く URL（`http://<Mac の LAN IP>:8765/`）が表示される。スマホを同じ Wi-Fi につないでその URL を開くだけ。iPhone なら Safari の「ホーム画面に追加」でアプリのように使える。
+
+- **ポート変更**: `KUBI_PORT=9000 ./kubi.sh monitor`
+- **簡易アクセス制限**: `KUBI_TOKEN=好きな文字列 ./kubi.sh monitor` → URL に `?t=好きな文字列` が必須になる
+- **見えないとき**: 「システム設定 → ネットワーク → ファイアウォール」が Python の受信接続をブロックしていないか確認。Mac とスマホが同じ Wi-Fi（ゲスト SSID 分離に注意）にいるかも確認。
+- **psutil 無しでも動く**: その場合 CPU はロードアベレージからの概算になり、コア別・ネットワークは非表示になる（メモリ・ディスク・負荷・稼働時間は macOS 標準コマンドから取得）。
+
+> LAN 内に情報を出すだけの用途を想定。外出先から見たいなら Tailscale などの VPN 越しに、`KUBI_TOKEN` を併用するのが安全。ポートをそのままルータで外部公開するのは避ける。
+
 ## 仕組みメモ
 - CPU% は各クラスタの HW active residency の**最大値**を代理指標にする（P クラスタが回ると熱の重心が立つため）
 - GPU 行の到着を 1 サンプル完了の合図にして判定・送信

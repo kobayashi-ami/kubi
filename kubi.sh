@@ -1,7 +1,8 @@
 #!/bin/bash
 # kubi — 首振りファン ランチャ
-#   ./kubi.sh setup   仮想環境と pyserial を用意
+#   ./kubi.sh setup   仮想環境と pyserial / psutil を用意
 #   ./kubi.sh start    デーモン起動（powermetrics 監視 → 首振り制御）
+#   ./kubi.sh monitor  スマホから見るダッシュボードを起動（Web サーバ）
 #   ./kubi.sh ports    接続中のシリアルポートを表示
 #   ./kubi.sh test [L|R|W|I]  ESP32 に手動でコマンドを送って首の動きを確認
 #   ./kubi.sh sudoers  パスワードなし powermetrics の設定手順を表示
@@ -15,8 +16,9 @@ case "${1:-start}" in
   setup)
     echo "仮想環境を作成: $VENV"
     python3 -m venv "$VENV"
-    "$PY" -m pip install --quiet --upgrade pip pyserial
+    "$PY" -m pip install --quiet --upgrade pip pyserial psutil
     echo "完了。次は ./kubi.sh sudoers で sudo 設定を確認、その後 ./kubi.sh start"
+    echo "スマホから状態を見るなら ./kubi.sh monitor"
     ;;
 
   ports)
@@ -54,8 +56,19 @@ EOS
     exec "$PY" "$DIR/kubi.py"
     ;;
 
+  monitor)
+    # スマホから見るダッシュボード（Web サーバ）。
+    # setup 済みなら venv の python（psutil あり）で、無ければ素の python3 で。
+    # KUBI_PORT / KUBI_TOKEN 環境変数で待受ポート・アクセストークンを変えられる。
+    if [ -x "$PY" ]; then exec "$PY" "$DIR/monitor.py"
+    else
+      echo "（venv 無し：psutil 未導入のまま起動。精度を上げるなら ./kubi.sh setup）"
+      exec python3 "$DIR/monitor.py"
+    fi
+    ;;
+
   *)
-    echo "使い方: ./kubi.sh {setup|start|ports|test [L|R|W|I]|sudoers}"
+    echo "使い方: ./kubi.sh {setup|start|monitor|ports|test [L|R|W|I]|sudoers}"
     exit 1
     ;;
 esac
