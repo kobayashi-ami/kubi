@@ -14,11 +14,13 @@ Mac 側で「質」を判定し、ESP32 は「動き」を担当する二層設�
 """
 
 import glob
+import json
 import re
 import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 try:
     import serial  # pyserial
@@ -31,6 +33,12 @@ CPU_HI = 55.0   # これ以上で「CPU 負荷が高い」
 GPU_HI = 40.0   # これ以上で「GPU 負荷が高い」
 IDLE   = 15.0   # 両方これ以下ならアイドル
 INTERVAL_MS = 1000  # powermetrics サンプリング間隔
+
+# rusuが覗きに来るための状態ファイル。kubiは誰も見ていなくても
+# 気にせずここに今の向きを置いていくだけ（rusu側の都合は知らない）。
+STATE_PATH = Path(__file__).parent / "state.json"
+
+LABELS = {"L": "CPU→左", "R": "GPU→右奥", "W": "複合→スイープ", "I": "アイドル→中央"}
 
 # ---- powermetrics 出力パーサ -------------------------------------------
 # GPU 使用率
@@ -54,6 +62,23 @@ def classify(cpu: float, gpu: float) -> str:
         return "I"          # アイドル → 中央・ファン低速
     # 中間帯：直近の向きを維持（ハンチング防止）は呼び出し側で処理
     return ""
+
+
+def write_state(cpu: float, gpu: float, direction: str) -> None:
+    """今の向きをstate.jsonに置く。書き込み失敗は無視（覗き見のためだけの脇道なので、
+    本業の首振りを止めてまで気にしない）。"""
+    try:
+        tmp = STATE_PATH.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps({
+            "cpu": round(cpu, 1),
+            "gpu": round(gpu, 1),
+            "direction": direction,
+            "label": LABELS.get(direction, "—"),
+            "updated_at": time.time(),
+        }))
+        tmp.replace(STATE_PATH)
+    except OSError:
+        pass
 
 
 def find_port() -> str | None:
@@ -128,9 +153,11 @@ def main():
                 last_cmd = cmd_char
                 if ser:
                     ser.write(f"{cmd_char}\n".encode())
-                label = {"L": "CPU→左", "R": "GPU→右奥",
-                         "W": "複合→スイープ", "I": "アイドル→中央"}[cmd_char]
-                print(f"CPU {cpu:5.1f}%  GPU {gpu:5.1f}%  → {label}")
+                print(f"CPU {cpu:5.1f}%  GPU {gpu:5.1f}%  → {LABELS[cmd_char]}")
+
+            # 向きが変わらないサンプルでも、rusuが見に来たときに古い値を
+            # 掴まないよう、鮮度だけは毎回更新しておく。
+            write_state(cpu, gpu, last_cmd or "I")
 
 
 if __name__ == "__main__":
